@@ -228,6 +228,7 @@ export class UtDygraphInComponent implements OnInit, OnDestroy, OnChanges {
   public lastValue = undefined;
   public lastValues = [];
   public datacount = 0;
+  public step_s = 0;
 
   @Input()
   public annotations = [];
@@ -341,7 +342,17 @@ export class UtDygraphInComponent implements OnInit, OnDestroy, OnChanges {
       this.roundDigits = [null];
       let maxroundDigit = 0;
       for (let c = 1; c < this.rawLabels.length; c++) {
-        const cDigit = this.sensorService.getDigits(this.rawLabels[c]);
+        let cDigit = this.sensorService.getDigits(this.rawLabels[c]);
+        const sensor_interval = Number(this.h.getDeep(this.rawLabels[c], ['tags', 'interval_s']));
+        if (sensor_interval < this.step_s) {
+          let factor = this.step_s / sensor_interval;
+          let add_digits = 1;
+          while ((factor /= 10) > 1) {
+            add_digits += 1;
+          }
+          console.log('for ', this.rawLabels[c], 'add rounded digits', add_digits);
+          cDigit += add_digits;
+        }
         if (cDigit > maxroundDigit) {
           maxroundDigit = cDigit;
         }
@@ -414,6 +425,7 @@ export class UtDygraphInComponent implements OnInit, OnDestroy, OnChanges {
       this.setDDandCalcIfNeeded();
       // if (this.checkOK4Dev()) { // why as this here?
       // }
+      this.calcStep();
       this.updateRoundDigits();
       this.last_nr_series = this.columnLabels.length;
       this.dataReset = false;
@@ -791,6 +803,24 @@ export class UtDygraphInComponent implements OnInit, OnDestroy, OnChanges {
     // }
   }
 
+  calcStep() {
+    if (this.data.length < 2) {
+      this.step_s = 0;
+      return;
+    }
+    let steps = []
+    for (let i = 1; i < this.data.length; i++) {
+      const row = this.data[i];
+      let currentTS = row[0].valueOf();
+      let last_ts = this.data[i - 1][0].valueOf();
+      steps.push(currentTS - last_ts);
+    }
+    steps.sort();
+    const meadian_index = Math.round(steps.length / 2)
+    this.step_s = steps[meadian_index] / 1000;
+    // console.log('steps array:', steps, 'median:', this.step_s);
+  }
+
   handleInitialData() {
     if (!this.data.length) {
       console.error('no data');
@@ -805,6 +835,7 @@ export class UtDygraphInComponent implements OnInit, OnDestroy, OnChanges {
     this.last_nr_series = this.columnLabels.length;
 
     this.updateAverages();
+    this.calcStep();
     this.updateRoundDigits();
 
     this.updateDateWindow();
@@ -1262,7 +1293,7 @@ export class UtDygraphInComponent implements OnInit, OnDestroy, OnChanges {
       if (labeltext == "uptime" && data.x) {
         unittext = "{" + parent.h.createHRTimeString(data.x) + "}";
       } else {
-         unittext = data.x || !unit ? unit : '(' + unit + ')';
+        unittext = data.x || !unit ? unit : '(' + unit + ')';
       }
       valcells += `<td class='u'${textcolor} ${toggleCallback}>${unittext}</td>`;
       if (data.x && seriesWithSameUnit > 0) {
